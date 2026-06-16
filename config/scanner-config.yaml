@@ -1,0 +1,16 @@
+providers:
+  - aws
+  - azure
+
+aws:
+  region: us-east-1
+
+azure:
+  subscription_id: "<YOUR_AZURE_SUBSCRIPTION_ID>"
+
+exclude:
+  resources: []
+  types: []
+
+report:
+  format: json

@@ -1,0 +1,149 @@
+"""Scan orchestration for cloud assets and security checks."""
+
+"""Simple scanner engine for the Cloud Security Scanner."""
+
+import json
+import logging
+from pathlib import Path
+
+try:
+    import yaml
+except ImportError as exc:
+    raise ImportError(
+        "Missing dependency 'pyyaml'. Install it with: pip install -r requirements.txt"
+    ) from exc
+
+from .checkers.aws_s3_public import AwsS3PublicChecker
+from .checkers.azure_storage_ssh import AzureStorageSshChecker
+from .providers.aws_provider import AwsProvider
+from .providers.azure_provider import AzureProvider
+
+PROVIDERS = {
+    "aws": AwsProvider,
+    "azure": AzureProvider,
+}
+CHECKERS = [AwsS3PublicChecker, AzureStorageSshChecker]
+
+class ScannerEngine:
+    """Scan engine that loads config, collects assets, checks them, and saves a report."""
+
+    def __init__(self, config_path, provider_filter="all", report_path="reports/scan-report.json", dry_run=False, debug=False):
+        self.config_path = Path(config_path)
+        self.provider_filter = provider_filter
+        self.report_path = Path(report_path)
+        self.dry_run = dry_run
+        self.debug = debug
+
+        self.config = {}
+        self.providers = []
+        self.checkers = []
+        self.findings = []
+        self.logger = self._configure_logger()
+
+    def _configure_logger(self):
+        logger = logging.getLogger("cloudscanner")
+        logger.setLevel(logging.DEBUG if self.debug else logging.INFO)
+
+        if not logger.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+            logger.addHandler(handler)
+
+        return logger
+
+    def load_config(self):
+        """Load the scanner configuration from YAML."""
+        if not self.config_path.exists():
+            raise FileNotFoundError(f"Config not found: {self.config_path}")
+
+        with open(self.config_path, "r", encoding="utf-8") as handle:
+            self.config = yaml.safe_load(handle) or {}
+
+        self.config.setdefault("providers", ["aws", "azure"])
+        self.config.setdefault("exclude", {"resources": [], "types": []})
+        self.config.setdefault("regions", [])
+        self.config.setdefault("report", {"format": "json"})
+
+        self.logger.debug("Config loaded: %s", self.config)
+
+    def create_providers(self):
+        """Build provider objects from the configuration."""
+        provider_names = [name for name in self.config.get("providers", []) if name in PROVIDERS]
+        if self.provider_filter != "all":
+            provider_names = [self.provider_filter]
+
+        self.providers = [PROVIDERS[name](self.config) for name in provider_names]
+        self.logger.debug("Providers: %s", [type(p).__name__ for p in self.providers])
+
+    def create_checkers(self):
+        """Build checker objects for each provider."""
+        self.checkers = [
+            checker_class(self.config)
+            for checker_class in CHECKERS
+            if self.provider_filter == "all" or checker_class.provider == self.provider_filter
+        ]
+        self.logger.debug("Checkers: %s", [type(c).__name__ for c in self.checkers])
+
+    def collect_assets(self):
+        """Collect assets from all configured cloud providers."""
+        assets = []
+        for provider in self.providers:
+            try:
+                provider_assets = provider.collect_assets()
+                self.logger.info("Collected %d assets from %s", len(provider_assets), type(provider).__name__)
+                assets.extend(provider_assets)
+            except Exception as exc:
+                self.logger.error("Provider %s failed: %s", type(provider).__name__, exc)
+        return assets
+
+    def evaluate_assets(self, assets):
+        """Run each checker against matching assets."""
+        for asset in assets:
+            for checker in self.checkers:
+                if checker.provider != asset.get("provider"):
+                    continue
+
+                findings = checker.run(asset)
+                if findings:
+                    self.findings.extend(findings)
+                    self.logger.info(
+                        "Checker %s found %d issue(s) for %s",
+                        checker.name,
+                        len(findings),
+                        asset.get("id"),
+                    )
+
+    def save_report(self, assets):
+        """Write the scan output to a JSON report file."""
+        if self.dry_run:
+            self.logger.info("Dry run: report is not written")
+            return
+
+        self.report_path.parent.mkdir(parents=True, exist_ok=True)
+        report = {
+            "summary": {
+                "providers": [type(provider).__name__ for provider in self.providers],
+                "assets_collected": len(assets),
+                "findings": len(self.findings),
+            },
+            "assets": assets,
+            "findings": self.findings,
+        }
+
+        with open(self.report_path, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2)
+
+        self.logger.info("Saved report to %s", self.report_path)
+
+    def run(self):
+        """Execute the full scan flow."""
+        self.logger.info("Starting scanner")
+        self.load_config()
+        self.create_providers()
+        self.create_checkers()
+
+        assets = self.collect_assets()
+        self.evaluate_assets(assets)
+        self.save_report(assets)
+
+        self.logger.info("Finished scanner: %d assets, %d findings", len(assets), len(self.findings))

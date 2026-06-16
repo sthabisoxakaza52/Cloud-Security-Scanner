@@ -80,13 +80,8 @@ pip install -r requirements.txt
 Then run the CLI once implementation is added:
 
 ```bash
+pip install -r requirements.txt
 python -m scanner.cli
 ```
 
-## How to run tests
-
-Add tests and then run:
-
-```bash
-pytest
-```
+Replace the Azure subscription ID in `config/scanner-config.yaml` with your own.
