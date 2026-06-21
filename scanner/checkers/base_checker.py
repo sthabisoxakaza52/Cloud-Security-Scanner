@@ -2,7 +2,6 @@
 
 from abc import ABC, abstractmethod
 
-
 class BaseChecker(ABC):
     """Abstract base class for all scanner checkers."""
 

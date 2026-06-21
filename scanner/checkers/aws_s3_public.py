@@ -1,8 +1,6 @@
 import json
 
 from scanner.checkers.base_checker import BaseChecker
-
-
 class AwsS3PublicChecker(BaseChecker):
     """Check AWS S3 buckets for public access conditions."""
 

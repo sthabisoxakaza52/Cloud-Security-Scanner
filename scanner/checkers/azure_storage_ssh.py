@@ -1,6 +1,4 @@
 from scanner.checkers.base_checker import BaseChecker
-
-
 class AzureStorageSshChecker(BaseChecker):
     """Check Azure storage accounts for public network access."""
 

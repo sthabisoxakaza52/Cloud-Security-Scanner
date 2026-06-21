@@ -1,6 +1,6 @@
-boto3==1.30.0
-azure-identity==1.18.0
-azure-mgmt-resource==23.3.0
-pyyaml==6.0
-pytest==8.2.5
+boto3==1.43.34
+azure-identity==1.25.3
+azure-mgmt-resource==25.0.0
+pyyaml==6.0.3
+pytest==8.4.2
 

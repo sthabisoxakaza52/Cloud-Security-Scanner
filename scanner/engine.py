@@ -1,8 +1,5 @@
-"""Scan orchestration for cloud assets and security checks."""
-
 """Simple scanner engine for the Cloud Security Scanner."""
 
-import json
 import logging
 from pathlib import Path
 
@@ -13,6 +10,7 @@ except ImportError as exc:
         "Missing dependency 'pyyaml'. Install it with: pip install -r requirements.txt"
     ) from exc
 
+from .reports import ReportWriter
 from .checkers.aws_s3_public import AwsS3PublicChecker
 from .checkers.azure_storage_ssh import AzureStorageSshChecker
 from .providers.aws_provider import AwsProvider
@@ -69,7 +67,7 @@ class ScannerEngine:
     def create_providers(self):
         """Build provider objects from the configuration."""
         provider_names = [name for name in self.config.get("providers", []) if name in PROVIDERS]
-        if self.provider_filter != "all":
+        if self.provider_filter != "all" and self.provider_filter in PROVIDERS:
             provider_names = [self.provider_filter]
 
         self.providers = [PROVIDERS[name](self.config) for name in provider_names]
@@ -114,12 +112,11 @@ class ScannerEngine:
                     )
 
     def save_report(self, assets):
-        """Write the scan output to a JSON report file."""
+        """Write the scan output to a local report file."""
         if self.dry_run:
             self.logger.info("Dry run: report is not written")
             return
 
-        self.report_path.parent.mkdir(parents=True, exist_ok=True)
         report = {
             "summary": {
                 "providers": [type(provider).__name__ for provider in self.providers],
@@ -130,9 +127,7 @@ class ScannerEngine:
             "findings": self.findings,
         }
 
-        with open(self.report_path, "w", encoding="utf-8") as handle:
-            json.dump(report, handle, indent=2)
-
+        ReportWriter().write(report, str(self.report_path))
         self.logger.info("Saved report to %s", self.report_path)
 
     def run(self):

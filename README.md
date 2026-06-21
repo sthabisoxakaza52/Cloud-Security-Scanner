@@ -71,17 +71,42 @@ Security rule implementations.
 
 ## How to run
 
-Install dependencies first:
+1. Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Then run the CLI once implementation is added:
+2. Update `config/scanner-config.yaml` with your cloud settings:
+
+```yaml
+providers:
+  - aws
+  - azure
+
+aws:
+  region: us-east-1
+
+azure:
+  subscription_id: "<YOUR_AZURE_SUBSCRIPTION_ID>"
+```
+
+- `aws.region` is optional for AWS bucket scans.
+- `azure.subscription_id` should be set to your Azure subscription ID.
+
+3. Run the scanner:
 
 ```bash
-pip install -r requirements.txt
 python -m scanner.cli
 ```
 
-Replace the Azure subscription ID in `config/scanner-config.yaml` with your own.
+4. Optional flags:
+
+```bash
+python -m scanner.cli --provider aws
+python -m scanner.cli --report reports/scan-report.json
+python -m scanner.cli --dry-run
+python -m scanner.cli --debug
+```
+
+5. The scanner writes results to `reports/scan-report.json` by default.
