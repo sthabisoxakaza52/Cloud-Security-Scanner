@@ -63,20 +63,34 @@ class ScannerEngine:
         if not providers:
             providers = ["aws", "azure"]
 
-        valid_providers = [provider for provider in providers if provider in PROVIDERS]
-        if not valid_providers:
-            valid_providers = ["aws", "azure"]
-
-        self.config["providers"] = valid_providers
+        self.config["providers"] = providers
         self.config.setdefault("exclude", {"resources": [], "types": []})
         self.config.setdefault("regions", [])
         self.config.setdefault("report", {"format": "json"})
 
         self.logger.debug("Config loaded: %s", self.config)
 
+    def validate_config(self):
+        """Validate the loaded configuration before creating providers."""
+        providers = self.config.get("providers", [])
+        if isinstance(providers, str):
+            providers = [providers]
+
+        invalid = [provider for provider in providers if provider not in PROVIDERS]
+        if invalid:
+            supported = ", ".join(sorted(PROVIDERS))
+            raise ValueError(
+                f"Unsupported provider(s): {', '.join(invalid)}. Supported providers: {supported}"
+            )
+
+        if self.provider_filter != "all" and self.provider_filter not in PROVIDERS:
+            raise ValueError(f"Unsupported provider filter: {self.provider_filter}")
+
     def create_providers(self):
         """Build provider objects from the configuration."""
         provider_names = [name for name in self.config.get("providers", []) if name in PROVIDERS]
+        if not provider_names:
+            provider_names = ["aws", "azure"]
         if self.provider_filter != "all" and self.provider_filter in PROVIDERS:
             provider_names = [self.provider_filter]
 
@@ -144,6 +158,7 @@ class ScannerEngine:
         """Execute the full scan flow."""
         self.logger.info("Starting scanner")
         self.load_config()
+        self.validate_config()
         self.create_providers()
         self.create_checkers()
 
