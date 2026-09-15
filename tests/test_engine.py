@@ -1,6 +1,10 @@
+from unittest.mock import MagicMock, patch
+
 import pytest
+from botocore.exceptions import ClientError
 
 from scanner.engine import ScannerEngine
+from scanner.providers.aws_provider import AwsProvider
 
 
 def test_load_config_normalizes_single_provider_string(tmp_path):
@@ -54,3 +58,18 @@ def test_validate_config_requires_azure_subscription_when_azure_enabled(tmp_path
 
     with pytest.raises(ValueError, match="Azure subscription"):
         engine.validate_config()
+
+
+def test_aws_provider_handles_invalid_access_key_gracefully():
+    mock_session = MagicMock()
+    mock_session.client.side_effect = ClientError(
+        {"Error": {"Code": "InvalidAccessKeyId", "Message": "The AWS Access Key Id you provided does not exist"}},
+        "ListBuckets",
+    )
+
+    with patch("scanner.providers.aws_provider.boto3.Session", return_value=mock_session):
+        provider = AwsProvider({"aws": {"region": "us-east-1"}})
+
+    result = provider.collect_assets()
+
+    assert result == []

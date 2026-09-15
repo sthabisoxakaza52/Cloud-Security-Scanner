@@ -36,7 +36,7 @@ class AwsProvider:
                         "metadata": metadata,
                     }
                 )
-        except (NoCredentialsError, BotoCoreError) as exc:
+        except (NoCredentialsError, BotoCoreError, ClientError) as exc:
             self.logger.warning("AWS asset collection failed: %s", exc)
 
         return assets
