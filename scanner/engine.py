@@ -57,7 +57,17 @@ class ScannerEngine:
         with open(self.config_path, "r", encoding="utf-8") as handle:
             self.config = yaml.safe_load(handle) or {}
 
-        self.config.setdefault("providers", ["aws", "azure"])
+        providers = self.config.get("providers", ["aws", "azure"])
+        if isinstance(providers, str):
+            providers = [providers]
+        if not providers:
+            providers = ["aws", "azure"]
+
+        valid_providers = [provider for provider in providers if provider in PROVIDERS]
+        if not valid_providers:
+            valid_providers = ["aws", "azure"]
+
+        self.config["providers"] = valid_providers
         self.config.setdefault("exclude", {"resources": [], "types": []})
         self.config.setdefault("regions", [])
         self.config.setdefault("report", {"format": "json"})
