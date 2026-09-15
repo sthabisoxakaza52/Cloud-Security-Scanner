@@ -1,6 +1,7 @@
 """Simple scanner engine for the Cloud Security Scanner."""
 
 import logging
+import os
 from pathlib import Path
 
 try:
@@ -85,6 +86,27 @@ class ScannerEngine:
 
         if self.provider_filter != "all" and self.provider_filter not in PROVIDERS:
             raise ValueError(f"Unsupported provider filter: {self.provider_filter}")
+
+        aws_cfg = self.config.get("aws", {})
+        if "aws" in providers:
+            has_aws_creds = bool(
+                os.environ.get("AWS_ACCESS_KEY_ID")
+                and os.environ.get("AWS_SECRET_ACCESS_KEY")
+            ) or bool(aws_cfg.get("access_key_id") and aws_cfg.get("secret_access_key"))
+            if not has_aws_creds:
+                raise ValueError(
+                    "AWS credentials are missing. Configure AWS_ACCESS_KEY_ID and "
+                    "AWS_SECRET_ACCESS_KEY or set aws.access_key_id and aws.secret_access_key."
+                )
+
+        azure_cfg = self.config.get("azure", {})
+        if "azure" in providers:
+            subscription_id = azure_cfg.get("subscription_id") or os.environ.get("AZURE_SUBSCRIPTION_ID")
+            if not subscription_id or subscription_id == "<YOUR_AZURE_SUBSCRIPTION_ID>":
+                raise ValueError(
+                    "Azure subscription is not configured. Set config.azure.subscription_id or "
+                    "AZURE_SUBSCRIPTION_ID."
+                )
 
     def create_providers(self):
         """Build provider objects from the configuration."""
