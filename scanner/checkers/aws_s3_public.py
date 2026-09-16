@@ -60,10 +60,25 @@ class AwsS3PublicChecker(BaseChecker):
             statements = [statements]
 
         for statement in statements:
+            if not isinstance(statement, dict):
+                continue
+
+            effect = statement.get("Effect", "").lower()
+            if effect != "allow":
+                continue
+
             principal = statement.get("Principal")
             if principal in ("*", {"AWS": "*"}, {"Service": "*"}):
-                effect = statement.get("Effect", "").lower()
-                if effect == "allow":
+                return True
+
+            if isinstance(principal, dict):
+                aws_principal = principal.get("AWS")
+                if aws_principal in ("*", ["*"]):
                     return True
+                if isinstance(aws_principal, list) and "*" in aws_principal:
+                    return True
+
+            if isinstance(principal, list) and "*" in principal:
+                return True
 
         return False

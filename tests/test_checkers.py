@@ -53,3 +53,40 @@ def test_azure_storage_public_finding():
 
     assert findings[0]["title"] == "Public Azure storage account"
     assert findings[0]["severity"] == "medium"
+
+
+def test_aws_policy_public_finding_for_wildcard_principal_list():
+    checker = AwsS3PublicChecker({})
+    asset = {
+        "provider": "aws",
+        "type": "s3_bucket",
+        "id": "demo-bucket",
+        "metadata": {
+            "policy": '{"Statement": [{"Effect": "Allow", "Principal": {"AWS": ["*"]}}]}'
+        },
+    }
+
+    findings = checker.check(asset)
+
+    assert findings[0]["title"] == "Public S3 bucket policy"
+
+
+def test_azure_storage_public_finding_for_all_ips():
+    checker = AzureStorageSshChecker({})
+    asset = {
+        "provider": "azure",
+        "type": "Microsoft.Storage/storageAccounts",
+        "id": "/subscriptions/demo/resourceGroups/rg/providers/Microsoft.Storage/storageAccounts/demo",
+        "metadata": {
+            "properties": {
+                "networkAcls": {
+                    "defaultAction": "Deny",
+                    "ipRules": [{"value": "0.0.0.0/0"}],
+                }
+            }
+        },
+    }
+
+    findings = checker.check(asset)
+
+    assert findings[0]["title"] == "Public Azure storage account"
