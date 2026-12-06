@@ -38,7 +38,7 @@ The main application package, broken into three layers:
 - Contains security rule implementations.
 - `base_checker.py` defines the common checker interface.
 - `aws_s3_public.py` checks AWS S3 bucket public access.
-- `azure_storage_ssh.py` checks Azure storage/SSH exposure.
+- `azure_storage_public.py` checks Azure storage network exposure.
 
 ### `reports/`
 

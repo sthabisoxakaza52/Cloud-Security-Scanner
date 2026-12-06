@@ -12,7 +12,12 @@ class AwsProvider:
         self.config = config.get("aws", {})
         self.logger = logging.getLogger("cloudscanner.providers.aws")
         region = self.config.get("region")
-        self.session = boto3.Session(region_name=region)
+        self.session = boto3.Session(
+            region_name=region,
+            aws_access_key_id=self.config.get("access_key_id"),
+            aws_secret_access_key=self.config.get("secret_access_key"),
+            aws_session_token=self.config.get("session_token"),
+        )
 
     def collect_assets(self):
         """Collect S3 buckets and return them in a simple asset format."""

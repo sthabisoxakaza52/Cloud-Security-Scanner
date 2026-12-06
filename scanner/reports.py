@@ -12,6 +12,8 @@ class ReportWriter:
         self.default_format = default_format
 
     def write(self, report: Dict[str, Any], path: str) -> None:
+        if self.default_format.lower() != "json":
+            raise ValueError(f"Unsupported report format: {self.default_format}")
         path_obj = Path(path)
         path_obj.parent.mkdir(parents=True, exist_ok=True)
 

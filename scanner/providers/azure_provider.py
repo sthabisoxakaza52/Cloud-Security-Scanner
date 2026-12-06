@@ -43,7 +43,7 @@ class AzureProvider:
                         "metadata": {
                             "name": resource.name,
                             "location": resource.location,
-                            "properties": getattr(resource, "properties", {}),
+                            "properties": self._to_dict(getattr(resource, "properties", {})),
                         },
                     }
                 )
@@ -51,3 +51,16 @@ class AzureProvider:
             self.logger.warning("Azure asset collection failed: %s", exc)
 
         return assets
+
+    @staticmethod
+    def _to_dict(value):
+        """Convert Azure SDK model objects to JSON-compatible dictionaries."""
+        if value is None:
+            return {}
+        if isinstance(value, dict):
+            return {key: AzureProvider._to_dict(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [AzureProvider._to_dict(item) for item in value]
+        if hasattr(value, "as_dict"):
+            return AzureProvider._to_dict(value.as_dict())
+        return value

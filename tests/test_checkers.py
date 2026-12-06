@@ -1,5 +1,5 @@
 from scanner.checkers.aws_s3_public import AwsS3PublicChecker
-from scanner.checkers.azure_storage_ssh import AzureStorageSshChecker
+from scanner.checkers.azure_storage_public import AzureStoragePublicChecker
 
 
 def test_aws_acl_public_finding():
@@ -37,7 +37,7 @@ def test_aws_policy_public_finding():
 
 
 def test_azure_storage_public_finding():
-    checker = AzureStorageSshChecker({})
+    checker = AzureStoragePublicChecker({})
     asset = {
         "provider": "azure",
         "type": "Microsoft.Storage/storageAccounts",
@@ -72,7 +72,7 @@ def test_aws_policy_public_finding_for_wildcard_principal_list():
 
 
 def test_azure_storage_public_finding_for_all_ips():
-    checker = AzureStorageSshChecker({})
+    checker = AzureStoragePublicChecker({})
     asset = {
         "provider": "azure",
         "type": "Microsoft.Storage/storageAccounts",

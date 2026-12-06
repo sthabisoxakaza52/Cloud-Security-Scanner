@@ -1,112 +1,40 @@
 # Cloud Security Scanner
 
-Cloud Security Scanner is a Python-based starter application for discovering and reporting security risks across cloud resources. It is designed to support scanning multiple cloud providers, collecting assets, applying rule-based checks and generating local reports.
+A Python command-line scanner that collects AWS S3 buckets and Azure storage accounts and reports selected public access risks.
 
-## Project Directory Structure
+## Requirements
 
-```text
-cloud-security-scanner/
-├── config/
-│   └── scanner-config.yaml       <-- Global settings (regions, excluded resources)
-├── docs/
-│   └── architecture.md           <-- System documentation
-├── reports/                      <-- Default local landing folder for scan results
-├── scanner/                      <-- Main Application Package
-│   ├── __init__.py
-│   ├── cli.py                    <-- Command-line interface definitions (argparse)
-│   ├── engine.py                 <-- Core orchestration loop
-│   │
-│   ├── providers/                <-- Cloud API Integration Layer
-│   │   ├── __init__.py
-│   │   ├── aws_provider.py       <-- AWS Boto3 connections & asset collection
-│   │   └── azure_provider.py     <-- Azure SDK connections & asset collection
-│   │
-│   └── checkers/                 <-- Security Rules & Logic
-│       ├── __init__.py
-│       ├── base_checker.py       <-- Blueprint that all security rules inherit
-│       ├── aws_s3_public.py      <-- Policy: Detects public S3 buckets
-│       └── azure_storage_ssh.py  <-- Policy: Detects exposed ports
-│
-├── .gitignore
-├── README.md
-└── requirements.txt
-```
+- Python 3.10 or newer
+- AWS credentials with permission to list buckets and read bucket ACLs and policies
+- Azure credentials supported by `DefaultAzureCredential` and permission to list resources
 
-## Description
-
-`cloud-security-scanner` is a Python-based security scanner scaffold for cloud environments.
-It is designed to support multiple cloud providers, security rule checkers and a modular command-line interface.
-
-### `config/scanner-config.yaml`
-
-Global scanner settings, including regions and excluded resources.
-
-### `docs/architecture.md`
-
-Architecture and design documentation for the scanner.
-
-### `reports/`
-
-Default folder for scan result output.
-
-### `scanner/`
-
-Main application package.
-
-#### `scanner/cli.py`
-
-Command-line interface definitions and startup logic.
-
-#### `scanner/engine.py`
-
-Core orchestration loop and scan workflow.
-
-#### `scanner/providers/`
-
-Cloud provider integration layer for AWS and Azure asset collection.
-
-#### `scanner/checkers/`
-
-Security rule implementations.
-
-## How to run
-
-1. Install dependencies:
+Install dependencies:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-2. Update `config/scanner-config.yaml` with your cloud settings:
+## Configuration
 
-```yaml
-providers:
-  - aws
-  - azure
+Edit `config/scanner-config.yaml` to choose providers and set provider options. AWS credentials can come from the standard AWS environment/profile chain or `aws.access_key_id` and `aws.secret_access_key`. Azure uses `azure.subscription_id` or `AZURE_SUBSCRIPTION_ID` and `DefaultAzureCredential` for authentication.
 
-aws:
-  region: us-east-1
+The `exclude.resources` list excludes exact resource IDs, and `exclude.types` excludes resource types case-insensitively. Reports currently support JSON only.
 
-azure:
-  subscription_id: "<YOUR_AZURE_SUBSCRIPTION_ID>"
-```
-
-- `aws.region` is optional for AWS bucket scans.
-- `azure.subscription_id` should be set to your Azure subscription ID.
-
-3. Run the scanner:
+## Run
 
 ```bash
 python -m scanner.cli
-```
-
-4. Optional flags:
-
-```bash
 python -m scanner.cli --provider aws
 python -m scanner.cli --report reports/scan-report.json
 python -m scanner.cli --dry-run
 python -m scanner.cli --debug
 ```
 
-5. The scanner writes results to `reports/scan-report.json` by default.
+The `--provider` option selects just that provider even when it is not in the configured provider list. Without it, all configured providers are scanned. Results are written to `reports/scan-report.json` by default. `--dry-run` skips report writing.
+
+## Current checks
+
+- AWS: bucket ACLs and policies with wildcard public principals
+- Azure: storage account network ACLs configured to allow all networks or all IP addresses
+
+The scanner is an initial, read-only implementation. It does not modify cloud resources, and its current checks are not a complete assessment of either cloud environment.

@@ -1,6 +1,8 @@
 import json
 
-from scanner.checkers.base_checker import BaseChecker
+from .base_checker import BaseChecker
+
+
 class AwsS3PublicChecker(BaseChecker):
     """Check AWS S3 buckets for public access conditions."""
 
@@ -41,6 +43,8 @@ class AwsS3PublicChecker(BaseChecker):
 
     def _is_acl_public(self, grants):
         """Return True when the bucket ACL includes a public grantee."""
+        if not isinstance(grants, list):
+            return False
         for grant in grants:
             grantee = grant.get("Grantee", {})
             uri = grantee.get("URI", "")
@@ -55,6 +59,8 @@ class AwsS3PublicChecker(BaseChecker):
         except (TypeError, ValueError):
             return False
 
+        if not isinstance(policy_obj, dict):
+            return False
         statements = policy_obj.get("Statement", [])
         if not isinstance(statements, list):
             statements = [statements]

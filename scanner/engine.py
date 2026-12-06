@@ -13,7 +13,7 @@ except ImportError as exc:
 
 from .reports import ReportWriter
 from .checkers.aws_s3_public import AwsS3PublicChecker
-from .checkers.azure_storage_ssh import AzureStorageSshChecker
+from .checkers.azure_storage_public import AzureStoragePublicChecker
 from .providers.aws_provider import AwsProvider
 from .providers.azure_provider import AzureProvider
 
@@ -21,12 +21,20 @@ PROVIDERS = {
     "aws": AwsProvider,
     "azure": AzureProvider,
 }
-CHECKERS = [AwsS3PublicChecker, AzureStorageSshChecker]
+CHECKERS = [AwsS3PublicChecker, AzureStoragePublicChecker]
+
 
 class ScannerEngine:
     """Scan engine that loads config, collects assets, checks them, and saves a report."""
 
-    def __init__(self, config_path, provider_filter="all", report_path="reports/scan-report.json", dry_run=False, debug=False):
+    def __init__(
+        self,
+        config_path,
+        provider_filter="all",
+        report_path="reports/scan-report.json",
+        dry_run=False,
+        debug=False,
+    ):
         self.config_path = Path(config_path)
         self.provider_filter = provider_filter
         self.report_path = Path(report_path)
@@ -61,21 +69,24 @@ class ScannerEngine:
         providers = self.config.get("providers", ["aws", "azure"])
         if isinstance(providers, str):
             providers = [providers]
+        if not isinstance(providers, list) or not all(isinstance(item, str) for item in providers):
+            raise ValueError("Config 'providers' must be a provider name or a list of names")
         if not providers:
-            providers = ["aws", "azure"]
+            raise ValueError("Config 'providers' must contain at least one provider")
 
         self.config["providers"] = providers
         self.config.setdefault("exclude", {"resources": [], "types": []})
         self.config.setdefault("regions", [])
         self.config.setdefault("report", {"format": "json"})
+        for section in ("exclude", "report"):
+            if not isinstance(self.config[section], dict):
+                raise ValueError(f"Config '{section}' must be a mapping")
 
         self.logger.debug("Config loaded: %s", self.config)
 
     def validate_config(self):
         """Validate the loaded configuration before creating providers."""
         providers = self.config.get("providers", [])
-        if isinstance(providers, str):
-            providers = [providers]
 
         invalid = [provider for provider in providers if provider not in PROVIDERS]
         if invalid:
@@ -87,8 +98,9 @@ class ScannerEngine:
         if self.provider_filter != "all" and self.provider_filter not in PROVIDERS:
             raise ValueError(f"Unsupported provider filter: {self.provider_filter}")
 
-        aws_cfg = self.config.get("aws", {})
-        if "aws" in providers:
+        enabled_providers = self._selected_provider_names()
+        aws_cfg = self.config.get("aws", {}) or {}
+        if "aws" in enabled_providers:
             has_aws_creds = bool(
                 os.environ.get("AWS_ACCESS_KEY_ID")
                 and os.environ.get("AWS_SECRET_ACCESS_KEY")
@@ -99,8 +111,8 @@ class ScannerEngine:
                     "AWS_SECRET_ACCESS_KEY or set aws.access_key_id and aws.secret_access_key."
                 )
 
-        azure_cfg = self.config.get("azure", {})
-        if "azure" in providers:
+        azure_cfg = self.config.get("azure", {}) or {}
+        if "azure" in enabled_providers:
             subscription_id = azure_cfg.get("subscription_id") or os.environ.get("AZURE_SUBSCRIPTION_ID")
             if not subscription_id or subscription_id == "<YOUR_AZURE_SUBSCRIPTION_ID>":
                 raise ValueError(
@@ -108,13 +120,16 @@ class ScannerEngine:
                     "AZURE_SUBSCRIPTION_ID."
                 )
 
+    def _selected_provider_names(self):
+        """Return configured providers after applying the CLI provider filter."""
+        configured = self.config.get("providers", [])
+        if self.provider_filter == "all":
+            return configured
+        return [self.provider_filter]
+
     def create_providers(self):
         """Build provider objects from the configuration."""
-        provider_names = [name for name in self.config.get("providers", []) if name in PROVIDERS]
-        if not provider_names:
-            provider_names = ["aws", "azure"]
-        if self.provider_filter != "all" and self.provider_filter in PROVIDERS:
-            provider_names = [self.provider_filter]
+        provider_names = self._selected_provider_names()
 
         self.providers = [PROVIDERS[name](self.config) for name in provider_names]
         self.logger.debug("Providers: %s", [type(p).__name__ for p in self.providers])
@@ -134,11 +149,23 @@ class ScannerEngine:
         for provider in self.providers:
             try:
                 provider_assets = provider.collect_assets()
-                self.logger.info("Collected %d assets from %s", len(provider_assets), type(provider).__name__)
+                self.logger.info(
+                    "Collected %d assets from %s",
+                    len(provider_assets),
+                    type(provider).__name__,
+                )
                 assets.extend(provider_assets)
             except Exception as exc:
                 self.logger.error("Provider %s failed: %s", type(provider).__name__, exc)
-        return assets
+        exclude_config = self.config.get("exclude", {})
+        excluded_resources = set(exclude_config.get("resources", []))
+        excluded_types = {item.lower() for item in exclude_config.get("types", [])}
+        return [
+            asset
+            for asset in assets
+            if asset.get("id") not in excluded_resources
+            and asset.get("type", "").lower() not in excluded_types
+        ]
 
     def evaluate_assets(self, assets):
         """Run each checker against matching assets."""
@@ -173,7 +200,8 @@ class ScannerEngine:
             "findings": self.findings,
         }
 
-        ReportWriter().write(report, str(self.report_path))
+        report_format = self.config.get("report", {}).get("format", "json")
+        ReportWriter(default_format=report_format).write(report, str(self.report_path))
         self.logger.info("Saved report to %s", self.report_path)
 
     def run(self):

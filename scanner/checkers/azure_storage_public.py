@@ -1,10 +1,12 @@
-from scanner.checkers.base_checker import BaseChecker
-class AzureStorageSshChecker(BaseChecker):
+from .base_checker import BaseChecker
+
+
+class AzureStoragePublicChecker(BaseChecker):
     """Check Azure storage accounts for public network access."""
 
-    name = "azure_storage_ssh"
+    name = "azure_storage_public_access"
     provider = "azure"
-    description = "Detect exposed Azure storage and SSH surface area."
+    description = "Detect Azure storage accounts with publicly reachable network access."
 
     def check(self, asset):
         """Return findings for a single Azure storage asset."""
@@ -12,10 +14,13 @@ class AzureStorageSshChecker(BaseChecker):
         if asset_type != "microsoft.storage/storageaccounts":
             return []
 
-        properties = asset.get("metadata", {}).get("properties", {})
+        metadata = asset.get("metadata") or {}
+        properties = metadata.get("properties") or {}
+        if not isinstance(properties, dict):
+            return []
         network_acls = properties.get("networkAcls") or {}
 
-        if self._is_storage_public(network_acls):
+        if self._is_storage_public(network_acls, properties.get("publicNetworkAccess", "Enabled")):
             return [
                 self.make_finding(
                     asset,
@@ -27,19 +32,19 @@ class AzureStorageSshChecker(BaseChecker):
 
         return []
 
-    def _is_storage_public(self, network_acls):
-        """Return True when default network action or bypass settings allow public access."""
+    def _is_storage_public(self, network_acls, public_network_access="Enabled"):
+        """Return True when default network action or IP rules expose the account."""
         if not isinstance(network_acls, dict):
             return False
 
         default_action = network_acls.get("defaultAction")
-        bypass = network_acls.get("bypass")
         ip_rules = network_acls.get("ipRules") or []
+        public_network_access = public_network_access.strip().lower()
+
+        if public_network_access == "disabled":
+            return False
 
         if default_action and default_action.lower() == "allow":
-            return True
-
-        if bypass and bypass.lower() == "azureservices":
             return True
 
         for rule in ip_rules:
